@@ -2,9 +2,73 @@
 
 All notable changes to Tabby-MCP will be documented in this file.
 
-## [1.7.3-rc.1] - 2026-10-31
+## Fork merge - upstream v1.9.0-rc.2 - 2026-12-02
 
-> ⚠️ **Prerelease.** Published to GitHub only, not to npm.
+Merged `GentlemanHu/Tabby-MCP` v1.8.0 through v1.9.0-rc.2 into this fork, keeping the workspace-aware tools and the local-Tabby build setup.
+
+### Added (upstream)
+- API key authentication for MCP HTTP transports: multiple keys, one-time key display, SHA-256 hashes only, mandatory for non-loopback binds.
+- Optional confirmation sound and non-dismissable approval dialogs (no backdrop click, no Escape).
+- Shell-aware `exec_command`: PowerShell, cmd.exe, OSC 133, raw and template drivers, plus per-profile execution rules and new `shell`, `promptPattern`, `idleMs`, `lineEnding` parameters.
+- Background start for restored tabs, `terminalReady` reporting, and PowerShell detection after nested SSH.
+- `quick_connect` provider detection for current Tabby (providers that implement `quickConnect()`).
+
+### Changed (fork)
+- Replaced the removed `AppService.getParentTab()` with a local top-level workspace lookup.
+- Quick-connect detection also accepts the fork's `QuickConnectProfileProvider` instances.
+- Kept the fork build setup: TypeScript paths into the local Tabby fork, no upstream `tabby-*` devDependencies.
+- Tool count is now 49: upstream's 37 plus the 12 fork workspace/pane management tools.
+
+## [1.9.0-rc.2] - 2026-12-01
+
+> ⚠️ **Prerelease.** Published to GitHub only, not to npm. User testing of rc.1 ([Issue #18](https://github.com/GentlemanHu/Tabby-MCP/issues/18)): CMD and PowerShell 5.1 over Tabby SSH profiles and RouterOS 7.25.1 work; the fixes below address the problems found.
+
+### 🐛 Fixed
+- **PowerShell detected as cmd.exe when SSH was started from a local shell** ([Issue #18](https://github.com/GentlemanHu/Tabby-MCP/issues/18)): `PS ` is recognized after other text on the row, as long as a location follows (`C:\`, `HKLM:\`, `\\server`, `/`, `~`, `Provider::`), so `C:\Program Files\PS tools>` stays cmd. When the cmd.exe wrapper is rejected by the PowerShell parser (`ParserError` / `AmpersandNotAllowed`), nothing has run, so the command is re-sent once as PowerShell (`retried: true`) and the prompt is remembered. If PowerShell rejects it too, the prompt falls back to raw mode. Auto-detected results include `promptLine`.
+- **Restored tabs returned empty buffers and timed out** ([Issue #18](https://github.com/GentlemanHu/Tabby-MCP/issues/18)): Tabby starts a restored tab, including its SSH connection, only when it is first shown. `get_session_list` reports `terminalReady`; `get_terminal_buffer` returns `terminalNotReady` instead of empty content and never starts a session; `exec_command` waits for the tab it switched to, and otherwise returns `terminalNotReady` with a hint. `send_input` no longer drops input into an unstarted tab.
+- **`quick_connect` on current Tabby**: providers are found by `supportsQuickConnect` (older Tabby) or by implementing `quickConnect()` (current Tabby, which dropped the flag on serial and SSH). Serial quick connect is checked against the Tabby source only; no serial device was available.
+
+### ✨ Added
+- **Start restored tabs in the background** (Settings → MCP → Background Execution, off by default): `exec_command` and `send_input` start an unstarted restored tab where it is, without showing it, then wait for the session to open and the prompt to settle. Keyboard focus is returned to where it was. If that does not start the tab, it is shown briefly and the previous tab is selected again. SSH authentication prompts are reported for `submit_keyboard_interactive_response`.
+
+## [1.9.0-rc.1] - 2026-11-25
+
+> ⚠️ **Prerelease.** Published to GitHub only, not to npm. PowerShell, cmd.exe, OSC 133 and RouterOS paths are covered by unit tests but not yet verified on real Windows or RouterOS systems.
+
+### ✨ Added
+- **Windows shells and non-shell CLIs in `exec_command`** ([Issue #18](https://github.com/GentlemanHu/Tabby-MCP/issues/18)). Execution is layered so new environments do not need code changes:
+  - Built-in drivers: bash/zsh/sh/fish (unchanged), PowerShell (`Invoke-Expression` keeps parse errors inside the line; multi-line input is base64-encoded; all PowerShell single-quote forms are escaped), cmd.exe (`(call )` resets and `call echo %^errorlevel%` reads `ERRORLEVEL` after the command).
+  - `osc133`: shells that emit OSC 133/633 command-finished marks report output and exit code without a wrapper.
+  - `raw`: the command is sent as typed and the call returns when the prompt comes back after a quiet period (RouterOS, switches, REPLs). `exitCode` is `null`; pagers such as `--More--` return `pagerDetected`.
+  - `template`: user-defined wrapper lines with `{start}`, `{end}`, `{command}` placeholders.
+- New optional `exec_command` parameters `shell`, `promptPattern`, `idleMs`, `lineEnding`; results include `mode` and `modeReason`.
+- **Settings → MCP → Command execution**: rules per tab title / profile (substring, `/regex/` or `*`) selecting the mode, template, escaping, Enter key, prompt regex and idle time.
+
+### 🐛 Fixed
+- Auto detection recognizes `PS …>`, `C:\…>` (including `user@HOST C:\…>` from Windows OpenSSH) and RouterOS prompts, local PowerShell/cmd profiles, and Windows/RouterOS banners. POSIX prompts keep the existing drivers.
+- A shell that never prints the wrapper's start marker while its prompt returns is reported as `wrapperRejected` after a quiet period instead of a timeout; later commands at that prompt use raw mode.
+- Negative exit codes are parsed.
+- `get_session_environment` reports `powershell`, `cmd` and `routeros`; active mode no longer sends POSIX probes into those sessions.
+- The settings update check offers a stable release to installs of the same version's prerelease.
+
+## [1.8.0] - 2026-11-20
+
+Published to GitHub and npm.
+
+> ⚠️ **Upgrade note:** a server listening on `0.0.0.0` or another non-loopback address now rejects MCP requests without a valid API key. After upgrading, create a key under **Settings → MCP → API key authentication** and add `Authorization: Bearer <key>` to the client config. `127.0.0.1` keeps working without a key unless you turn authentication on.
+
+### ✨ Added
+- **API key authentication for MCP HTTP transports** ([PR #16](https://github.com/GentlemanHu/Tabby-MCP/pull/16), [Issue #15](https://github.com/GentlemanHu/Tabby-MCP/issues/15), thanks [@wanxi50](https://github.com/wanxi50)): multiple keys, one-time key display, SHA-256 hashes only in the config, revocation, `Authorization: Bearer <key>`. Optional on `127.0.0.1`, mandatory for `0.0.0.0` and other non-loopback binds. `/health` and the token-protected handover endpoint stay open. The connection info and copied client config use a reachable LAN IPv4 address when listening on `0.0.0.0`.
+- **Optional confirmation sound** ([PR #17](https://github.com/GentlemanHu/Tabby-MCP/pull/17), thanks [@bytepoem](https://github.com/bytepoem)): plays the system alert once per desktop confirmation prompt. Settings → MCP → Pair Programming Mode, off by default.
+
+### 🐛 Fixed
+- **Confirmation prompts no longer close on backdrop clicks or Escape** ([PR #17](https://github.com/GentlemanHu/Tabby-MCP/pull/17)). Approve, Reject, or the two-minute timeout resolve the prompt. Terminal focus is restored before the next queued prompt opens.
+- Previous-instance probing and port handover reach a specific bind address (for example `192.168.1.5`) instead of only `127.0.0.1`.
+- Authentication stays required while the running server is still bound to a non-loopback address, even if the setting was switched back to `127.0.0.1` without restarting.
+
+## [1.7.3] - 2026-11-05
+
+Stable release. Verified in real-world bastion environments ([Issue #14](https://github.com/GentlemanHu/Tabby-MCP/issues/14)). Published to GitHub and npm.
 
 ### 🐛 Fixed
 - **SFTP idle session auto-recovery** ([Issue #14](https://github.com/GentlemanHu/Tabby-MCP/issues/14)): Invalidate both MCP cache and Tabby's internal `sshSession.sftp` wrapper when an SFTP channel drops or fails health checks. When long-idle bastions return `SSH_FX_FAILURE` (General failure), all SFTP operations now automatically self-heal by opening a fresh channel and retrying once. If auto-recovery fails, actionable guidance is returned.

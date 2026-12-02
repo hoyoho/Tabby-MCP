@@ -173,10 +173,36 @@ export class TabManagementToolCategory extends BaseToolCategory {
         return null;
     }
 
+    /**
+     * Find the top-level workspace containing a session tab. Stock Tabby exposes
+     * AppService.getParentTab(), which this fork removed, so walk the top-level
+     * tabs instead (workspaces are SplitTabComponent instances holding panes).
+     */
+    private findParentWorkspace(tab: BaseTabComponent): SplitTabComponent | null {
+        for (const topLevelTab of this.app.tabs) {
+            if (topLevelTab instanceof SplitTabComponent) {
+                if ((topLevelTab as SplitTabComponent).getAllTabs().includes(tab as any)) {
+                    return topLevelTab as SplitTabComponent;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Quick-connect provider detection differs across Tabby versions:
+     * - Older Tabby marks quick-connect providers with `supportsQuickConnect`
+     *   (others set it to false and inherit a stub quickConnect).
+     * - Newer Tabby dropped the flag on most providers (serial, ssh) and only
+     *   quick-connect providers implement quickConnect().
+     * - This fork exposes QuickConnectProfileProvider as a base class, so
+     *   `instanceof` is the authoritative check there.
+     */
     private getQuickConnectProviders(): any[] {
-        // Stock Tabby marked some providers with `supportsQuickConnect`;
-        // forks expose the base class instead. `instanceof` covers both.
-        return this.profilesService.getProviders().filter(provider => provider instanceof QuickConnectProfileProvider);
+        return this.profilesService.getProviders().filter((provider: any) =>
+            provider instanceof QuickConnectProfileProvider ||
+            provider.supportsQuickConnect === true ||
+            (provider.supportsQuickConnect === undefined && typeof provider.quickConnect === 'function'));
     }
 
     private getQuickConnectProvider(providerId: string): any | null {
@@ -352,7 +378,7 @@ export class TabManagementToolCategory extends BaseToolCategory {
             };
         }
 
-        const topLevelTab = this.app.getParentTab(tab) ?? tab;
+        const topLevelTab = this.findParentWorkspace(tab) ?? tab;
         const tabId = this.getOrCreateTabId(topLevelTab);
         const tabIndex = this.app.tabs.indexOf(topLevelTab);
         const isSSH = profile.type === 'ssh' || profile.type?.includes('ssh');
@@ -1077,7 +1103,7 @@ Examples:
                     return this.errResp('No matching session found');
                 }
                 (session.tab as any).customTitle = params.name;
-                const workspace: any = this.app.getParentTab(session.tab);
+                const workspace: any = this.findParentWorkspace(session.tab);
                 workspace?.updateTitle?.();
                 this.app.emitTabsChanged();
                 return this.okResp({ success: true, sessionId: session.sessionId, name: params.name });
@@ -1125,7 +1151,7 @@ Examples:
                     return this.errResp('No matching session found');
                 }
                 const tab: any = session.tab;
-                const workspace: any = this.app.getParentTab(tab);
+                const workspace: any = this.findParentWorkspace(tab);
                 const pane: any = workspace?.getPaneOf?.(tab);
                 if (!pane || !Array.isArray(pane.tabs)) {
                     return this.errResp('Session is not inside a pane');
@@ -1186,7 +1212,7 @@ Examples:
                 if (!session) {
                     return this.errResp('No matching session found');
                 }
-                const workspace: any = this.app.getParentTab(session.tab);
+                const workspace: any = this.findParentWorkspace(session.tab);
                 if (typeof workspace?.duplicateSession !== 'function') {
                     return this.errResp('Workspace does not support duplicating sessions');
                 }
@@ -1371,7 +1397,7 @@ The moved session keeps running (same process). If the source workspace becomes 
                 }
 
                 const sourceTab: any = session.tab;
-                const sourceWorkspace: any = this.app.getParentTab(sourceTab);
+                const sourceWorkspace: any = this.findParentWorkspace(sourceTab);
                 if (!sourceWorkspace || typeof sourceWorkspace.removeTab !== 'function') {
                     return {
                         content: [{ type: 'text', text: JSON.stringify({ success: false, error: 'Source session is not inside a workspace' }) }]
@@ -1557,7 +1583,7 @@ The active tab must be inside a SplitTabComponent, or be a terminal that can be 
                     }
 
                     // Check if the parent is a SplitTabComponent
-                    const parent = this.app.getParentTab(activeTab);
+                    const parent = this.findParentWorkspace(activeTab);
                     if (parent && parent instanceof SplitTabComponent) {
                         const splitTab = parent as SplitTabComponent;
                         const newTab = await (splitTab as any).splitTab(activeTab, splitDir);

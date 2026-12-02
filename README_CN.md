@@ -14,7 +14,7 @@
 
 **Tabby 终端的全功能 MCP 服务器插件**
 
-*将 AI 助手连接到您的终端 — 37 个 MCP 工具，包含 SFTP 支持*
+*将 AI 助手连接到您的终端 — 49 个 MCP 工具，包含 SFTP 支持*
 
 [English](README.md) | [中文](README_CN.md)
 
@@ -85,7 +85,9 @@
 </div>
 
 
-> **v1.7.2 安全模型：** 结对编程模式通过非阻塞确认对话框保护 `exec_command`、`send_input`、键盘交互式认证响应和敏感 SFTP 操作；两分钟无人处理时自动拒绝。认证响应值绝不会显示在确认详情中。对话框关闭后会恢复终端焦点，避免 Electron/xterm 的键盘和输入法问题。只读的传输状态工具和用于紧急中止的 `abort_command` 无需确认。服务器默认绑定 `127.0.0.1`，可在设置里改监听地址。Host 和 Origin 仍然拒绝域名。直连工具 API 默认关闭。
+> **v1.8.0 安全模型：** 结对编程模式通过非阻塞确认对话框保护 `exec_command`、`send_input`、键盘交互式认证响应和敏感 SFTP 操作；两分钟无人处理时自动拒绝。认证响应值绝不会显示在确认详情中。对话框关闭后会恢复终端焦点，避免 Electron/xterm 的键盘和输入法问题。只读的传输状态工具和用于紧急中止的 `abort_command` 无需确认。服务器默认绑定 `127.0.0.1`，可在设置里改监听地址。Host 和 Origin 仍然拒绝域名。直连工具 API 默认关闭。
+
+API key 鉴权在 `127.0.0.1` 上可选，在 `0.0.0.0` 或其他非回环监听地址上强制开启。Key 创建后只显示一次，服务端只保存 SHA-256 哈希。客户端使用 `Authorization: Bearer <key>` 连接。
 
 ---
 
@@ -204,7 +206,7 @@ npm run build
 | 工具 | 说明 |
 |------|------|
 | `get_session_list` | 列出所有终端会话（**包含稳定 UUID**） |
-| `exec_command` | 执行命令（支持多种定位方式） |
+| `exec_command` | 执行命令并返回输出和退出码。支持 bash/zsh/fish、PowerShell、cmd.exe 及其他命令行（见[Shell 与设备](#-shell-与设备)） |
 | `send_input` | 发送交互式输入 (Ctrl+C 等) |
 | `submit_keyboard_interactive_response` | 提交 MFA、密码或其他 SSH 键盘交互式认证响应 |
 | `reconnect_session` | 重新连接已断开或已关闭的终端会话 |
@@ -234,6 +236,25 @@ npm run build
 | `next_tab` / `previous_tab` | 导航标签页 |
 | `move_tab_left` / `move_tab_right` | 移动标签页 |
 | `reopen_last_tab` | 重新打开已关闭的标签页 |
+
+### 工作区与窗格管理（12 个）🆕
+
+本 fork 独有的工具，用于 Tabby 的工作区/窗格模型。定位参数与其它标签页工具一致。
+
+| 工具 | 说明 |
+|------|------|
+| `create_workspace` | 创建新的空工作区（顶层标签页） |
+| `duplicate_workspace` | 复制整个工作区（含全部窗格） |
+| `rename_workspace` | 重命名工作区/标签页（留空恢复自动标题） |
+| `move_tab_to_index` | 将工作区移动到标签栏的指定位置 |
+| `toggle_pin` | 固定/取消固定工作区 |
+| `set_workspace_color` | 设置或清除工作区颜色 |
+| `toggle_focus_all` | 切换“聚焦全部会话”（向所有窗格广播输入） |
+| `move_pane_to_workspace` | 将会话/窗格移动到另一个工作区 |
+| `rename_session` | 重命名窗格/会话标签页 |
+| `move_session_to_index` | 在窗格内重新排列会话 |
+| `duplicate_session` | 在原窗格中复制会话 |
+| `close_session` | 关闭单个会话而不关闭整个工作区 |
 
 ### 配置文件管理（4 个）
 
@@ -282,14 +303,45 @@ npm run build
 |------|------|--------|
 | 端口 | MCP 服务器端口 | 3001 |
 | 监听地址 | 绑定地址。`0.0.0.0` 监听所有网卡，供 WSL 使用；域名仍然会被拒绝 | 127.0.0.1 |
+| API key 鉴权 | 要求 `Authorization: Bearer <key>`。非回环监听地址始终开启 | false |
 | 启动时运行 | 自动启动服务器 | true |
 | 结对编程模式 | 确认命令、原始输入和敏感 SFTP 操作 | true |
+| 确认提示音 | 桌面版 Tabby 显示确认对话框时播放系统提示音 | false |
 | SFTP 操作确认 | 将确认对话框应用于敏感 SFTP 操作（`send_input` 始终遵循命令确认设置） | true |
 | 会话跟踪 | 使用稳定 UUID | true |
 | 后台执行 | 无需聚焦执行 | false |
+| 在后台启动恢复的标签页 | 允许 `exec_command` / `send_input` 在不切换标签页的情况下启动启动时恢复的标签页 | false |
 | SFTP 启用 | 启用 SFTP 工具 | true |
 | 环境探测 | 暴露 `get_session_environment` | false |
+| 命令执行 | 按标签页/配置设置 `exec_command` 规则：模式、包装模板、提示符正则、回车键、静默时长 | 无（自动） |
 | 直连工具 API | 启用兼容端点 `/api/tool/:name`（仅支持手动配置） | false |
+
+点击「批准」或「拒绝」即可处理确认请求。点击遮罩或按 Escape 后，对话框会继续等待选择，两分钟后自动拒绝。
+
+---
+
+## 🐚 Shell 与设备
+
+`exec_command` 会为每个会话选择执行模式，结果中的 `mode` 和 `modeReason` 会说明用了哪种。
+
+| 模式 | 适用场景 | 退出码 |
+|------|----------|--------|
+| `bash` / `zsh` / `sh` / `fish` | POSIX shell（行为不变） | ✅ |
+| `powershell` | `PS C:\…>` 提示符、本地 `powershell.exe` / `pwsh` 配置、通过 SSH 连接的 Windows | ✅ |
+| `cmd` | `C:\…>` 提示符、本地 `cmd.exe` 配置、Windows OpenSSH 默认 shell | ✅（`ERRORLEVEL`） |
+| `osc133` | 会输出 OSC 133/633“命令结束”标记的 shell（终端集成） | ✅（shell 提供时） |
+| `raw` | 路由器、交换机、REPL 等命令行：原样发送命令，提示符重新出现后返回 | `null` |
+| `template` | 在规则中自定义包装，例如 RouterOS：`:put "{start}"; {command}; :put "{end} 0"` | 由模板决定 |
+
+- **自动模式**下，只有提示符或配置明确显示为 PowerShell、cmd.exe 或 RouterOS 时才会离开 POSIX 驱动；会输出 OSC 133 的非 POSIX shell 使用该标记。
+- 如果 shell 没有打印包装命令的开始标记、提示符却已返回，调用会返回 `wrapperRejected: true`，不再等到超时；之后该提示符下的命令自动改用原样模式。
+- 原样模式遇到 `--More--` 等分页提示会停下并返回 `pagerDetected: true`。提示符特殊时传 `promptPattern`，输出中途会停顿时调大 `idleMs`。
+- 可在单次调用中用 `shell`、`promptPattern`、`idleMs`、`lineEnding` 覆盖，或在 **设置 → MCP → 命令执行** 中按标签页/配置设置规则。
+- 开启流式捕获时，只有 POSIX 驱动读取数据流，其他模式读取屏幕内容。
+
+- 自动识别为 cmd.exe、但 PowerShell 在解析阶段就拒绝了这一行时，命令并没有执行，因此会改用 PowerShell 重新发送（`retried: true`），并记住该提示符。自动识别的结果会附带所依据的 `promptLine`。
+
+> ⚠️ 预发布版本。已由用户实测（[Issue #18](https://github.com/GentlemanHu/Tabby-MCP/issues/18)）：通过 Tabby SSH 配置连接的 CMD 和 PowerShell 5.1，以及原样模式下的 RouterOS 7.25.1。OSC 133 和模板尚未在真实系统上测试。
 
 ---
 
@@ -304,6 +356,8 @@ npm run build
 > - 如果你在目标终端输入时 AI 也在执行命令，输入会混乱
 > - 对于分割窗格，命令发送到 `sessionId` 指定的窗格，而非聚焦的窗格
 > - 危险命令可能在你不知情的情况下执行
+
+> **恢复的标签页：** Tabby 启动时恢复的标签页（包括其 SSH 连接）要等第一次显示时才会启动。在此之前 `get_session_list` 报告 `terminalReady: false`，`get_terminal_buffer` 返回 `terminalNotReady`；`exec_command` / `send_input` 也返回 `terminalNotReady`，除非它们本来就会切到该标签页（关闭后台执行且开启自动聚焦），或已开启 **在后台启动恢复的标签页**。该选项会在原位启动标签页、不显示它，并把键盘焦点还给原处；若不成功，会短暂切到该标签页再切回。
 
 > ✅ **建议：** 保持结对编程模式、确认对话框和文件操作确认开启。服务器默认监听 `127.0.0.1`，可在设置中修改；直连 `/api/tool/:name` 兼容 API 默认关闭。
 
@@ -340,7 +394,7 @@ npm run build
 
 | 特性 | 原项目 | 本项目 |
 |------|--------|--------|
-| MCP 工具 | 4 | **37** |
+| MCP 工具 | 4 | **49** |
 | 标签页管理 | ❌ | ✅ |
 | 配置文件/SSH | ❌ | ✅ |
 | SFTP 支持 | ❌ | ✅ |
@@ -353,9 +407,38 @@ npm run build
 
 ## 📝 更新日志
 
-### v1.7.3-rc.1 (2026-10-31) — 预发布
+### v1.9.0-rc.2 (2026-12-01) — 预发布
 
 > ⚠️ **预发布版本，仅发布在 GitHub，未发布至 npm。**
+
+- 同一行中 `PS ` 前面还有其他内容时（在本地 shell 里再 ssh 过去会出现），也能识别为 PowerShell。cmd.exe 包装在解析阶段就被 PowerShell 拒绝时，改用 PowerShell 重新发送，并记住该提示符（[Issue #18](https://github.com/GentlemanHu/Tabby-MCP/issues/18)）。
+- 尚未显示过的恢复标签页会被明确报告（`terminalReady`、`terminalNotReady`），不再返回空内容或超时。新增选项 **在后台启动恢复的标签页**（[Issue #18](https://github.com/GentlemanHu/Tabby-MCP/issues/18)）。
+- `quick_connect` 在新版 Tabby 上能找到串口等快速连接方式（新版不再设置 `supportsQuickConnect`）。
+
+### v1.9.0-rc.1 (2026-11-25) — 预发布
+
+> ⚠️ **预发布版本，仅发布在 GitHub，未发布至 npm。** PowerShell、cmd.exe、OSC 133 和 RouterOS 路径已有单元测试覆盖，但尚未在真实系统上验证。
+
+- `exec_command` 支持 Windows shell 和非 shell 命令行（[Issue #18](https://github.com/GentlemanHu/Tabby-MCP/issues/18)）：PowerShell 与 cmd.exe 包装（含退出码）、OSC 133 终端集成、适用于 RouterOS 等设备的原样（等待提示符）模式，以及用户模板。新增可选参数：`shell`、`promptPattern`、`idleMs`、`lineEnding`。
+- 设置 → MCP → 命令执行：可按标签页/配置添加规则。
+- shell 不认识包装命令时，返回 `wrapperRejected` 而不是超时，之后该提示符下的命令自动改用原样模式。
+- 支持解析负数退出码（Windows NTSTATUS）。
+- `get_session_environment` 能识别 PowerShell、cmd.exe 和 RouterOS 提示符，主动模式不再向它们输入 POSIX 探测命令。
+- 设置页更新检查会向预发布版本用户提示对应的正式版。
+
+### v1.8.0 (2026-11-20)
+
+同时发布到 [GitHub](https://github.com/GentlemanHu/Tabby-MCP/releases/tag/v1.8.0) 和 npm（`tabby-mcp-server@1.8.0`）。
+
+> ⚠️ 监听 `0.0.0.0` 或其他非回环地址时，现在必须使用 API key。请在 设置 → MCP 中创建 key，并在客户端配置里加上 `Authorization: Bearer <key>`。
+
+- MCP HTTP 传输支持 API key 鉴权（[PR #16](https://github.com/GentlemanHu/Tabby-MCP/pull/16)，[Issue #15](https://github.com/GentlemanHu/Tabby-MCP/issues/15)，感谢 [@wanxi50](https://github.com/wanxi50)）。Key 只显示一次，配置中只保存 SHA-256 哈希；撤销后立即失效。
+- 确认对话框不再因点击遮罩或按 Escape 关闭；可选在弹出时播放系统提示音（[PR #17](https://github.com/GentlemanHu/Tabby-MCP/pull/17)，感谢 [@bytepoem](https://github.com/bytepoem)）。
+- 旧实例端口交接可访问指定的监听 IP，而不再只探测 `127.0.0.1`。
+
+### v1.7.3 (2026-11-05)
+
+同时发布到 [GitHub](https://github.com/GentlemanHu/Tabby-MCP/releases/tag/v1.7.3) 和 npm（`tabby-mcp-server@1.7.3`）。已在真实堡垒机长连接闲置环境下实机验证（Fixes #14）。
 
 - **SFTP 闲置断线自动恢复** ([Issue #14](https://github.com/GentlemanHu/Tabby-MCP/issues/14))：遇到通道错误或健康检查异常时，同时失效 MCP 缓存和 Tabby 底层 `sshSession.sftp` 单例实例。在过夜闲置的堡垒机连接上，`sftp_*` 操作会自动通过新建子系统通道重试自愈，不再抛出 `SSH_FX_FAILURE`。
 - **SSH 断线重连处理（“按任意键重新连接”）**：当 SSH 会话关闭时，调用 `send_input` 会主动触发 Tabby 原生 `reconnect()` 实现真实的按键重连；`exec_command` 在命令发送前自动尝试重连拉活会话。

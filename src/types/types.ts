@@ -1,3 +1,5 @@
+import type { ExecRule } from '../tools/execDrivers';
+
 /**
  * MCP Tool definition interface
  */
@@ -32,11 +34,20 @@ export interface TerminalSession {
 export interface CommandResult {
     success: boolean;
     output: string;
-    exitCode?: number;
+    exitCode?: number | null;
     error?: string;
     outputId?: string;
     totalLines?: number;
     canReconnect?: boolean;
+    /** Raw/template/OSC 133 modes may not know the exit code (exitCode is null then) */
+    exitCodeKnown?: boolean;
+    /** The shell printed no start marker; the command may not have run */
+    wrapperRejected?: boolean;
+    /** Raw mode stopped at a pager prompt such as --More-- */
+    pagerDetected?: boolean;
+    /** cmd.exe wrapper was rejected by the PowerShell parser and the command was re-sent as PowerShell */
+    retried?: boolean;
+    hint?: string;
 }
 
 /**
@@ -66,6 +77,7 @@ export interface McpConfig {
     pairProgrammingMode: {
         enabled: boolean;
         showConfirmationDialog: boolean;
+        confirmationSound: boolean;
         // Gate sensitive SFTP operations; send_input follows showConfirmationDialog
         confirmFileOperations: boolean;
         autoFocusTerminal: boolean;
@@ -84,6 +96,8 @@ export interface McpConfig {
     };
     backgroundExecution: {
         enabled: boolean;
+        /** Start tabs restored at startup without switching to them (Issue #18) */
+        wakeRestoredTabs?: boolean;
     };
     directToolApi: {
         enabled: boolean;
@@ -100,9 +114,25 @@ export interface McpConfig {
         useEnhancedHeuristics: boolean;
         mode: 'heuristic' | 'active';
     };
+    authentication: {
+        enabled: boolean;
+        apiKeys: McpApiKey[];
+    };
+    /** exec_command rules per tab/profile (Issue #18) */
+    execRules?: ExecRule[];
     useStreamCapture?: boolean; // Experimental mode to fix output truncation
     /** Internal loopback handover secret; generated lazily and never exposed by MCP endpoints */
     serverControlToken?: string;
+}
+
+export interface McpApiKey {
+    id: string;
+    name: string;
+    keyHash: string;
+    keyPrefix: string;
+    createdAt: string;
+    lastUsedAt?: string;
+    revokedAt?: string;
 }
 
 /**

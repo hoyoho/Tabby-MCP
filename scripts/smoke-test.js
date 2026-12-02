@@ -15,8 +15,10 @@ function testToolCount() {
         'src/tools/sftp.ts'
     ];
     const counts = files.map(file => (read(file).match(/this\.registerTool\(/g) || []).length);
-    assert.deepEqual(counts, [10, 15, 12], 'Unexpected tool count per category');
-    assert.equal(counts.reduce((sum, count) => sum + count, 0), 37, 'Expected 37 registered MCP tools');
+    // tab_management is 27 in this fork: 15 upstream tools plus the
+    // workspace/pane management tools added by the fork.
+    assert.deepEqual(counts, [10, 27, 12], 'Unexpected tool count per category');
+    assert.equal(counts.reduce((sum, count) => sum + count, 0), 49, 'Expected 49 registered MCP tools');
 }
 
 function testNoBlockingBrowserDialogs() {
@@ -110,6 +112,52 @@ function testApprovalAndCancellationGuards() {
     assert.match(sftp, /executeWithSftp/, 'SFTP operations must support auto-recovery on stale channels');
 }
 
+function testAuthenticationAndDialogDismissal() {
+    const service = read('src/services/mcpService.ts');
+    assert.match(service, /this\.authenticateRequest\(req, res\)/, 'MCP HTTP routes must pass API key authentication');
+    assert.match(service, /getBindAddress\(\) !== '127\.0\.0\.1'/, 'Non-loopback binds must require an API key');
+    assert.equal(/host: '127\.0\.0\.1'/.test(service), false, 'Instance handover must reach a specific bind address, not only loopback');
+    const auth = read('src/services/mcpAuthentication.service.ts');
+    assert.match(auth, /timingSafeEqual/, 'API key comparison must be constant time');
+    assert.match(read('src/services/mcpConfigProvider.ts'), /confirmationSound: false/, 'Confirmation sound must stay opt-in');
+
+    const dialog = read('src/services/dialog.service.ts');
+    const keyHandler = dialog.slice(dialog.indexOf('const onKeyDown'), dialog.indexOf("rejectBtn.addEventListener('click'"));
+    assert.equal(keyHandler.includes('finish('), false, 'Escape must not resolve a pending approval');
+    const backdrop = dialog.slice(dialog.indexOf("overlay.addEventListener('mousedown'"), dialog.indexOf("document.addEventListener('keydown'"));
+    assert.equal(backdrop.includes('finish('), false, 'Backdrop clicks must not resolve a pending approval');
+}
+
+function testShellAwareExecution() {
+    const terminal = read('src/tools/terminal.ts');
+    const exec = terminal.slice(terminal.indexOf("name: 'exec_command'"), terminal.indexOf('private resolveExecPlan('));
+    assert.match(exec, /this\.resolveExecPlan\(session, params\)/, 'exec_command must resolve a per-session execution plan');
+    assert.match(exec, /shell: z\.enum\(SHELL_OVERRIDES/, 'exec_command must accept a shell override');
+    const runner = terminal.slice(terminal.indexOf('private async runPlannedCommand('), terminal.indexOf('private isTerminalReady('));
+    assert.match(runner, /isPosixMode\(plan\.mode\)[\s\S]*getWrappedCommand\(command, startMarker, endMarker, plan\.mode\)/,
+        'POSIX shells must keep the existing wrapper');
+    const probe = terminal.slice(terminal.indexOf('private async detectActiveShellEnvironment'), terminal.indexOf('private createGetTerminalBufferTool'));
+    assert.match(probe, /!isPosixMode\(plan\.mode\)/, 'Active environment probes must not be typed into non-POSIX shells');
+    assert.match(read('src/services/mcpConfigProvider.ts'), /execRules: \[\]/, 'Execution rules must default to auto detection only');
+    assert.match(exec, /isPowerShellParseError\(result\.output \|\| ''\)/, 'cmd.exe wrapper may only be retried after a PowerShell parse error');
+    assert.match(exec, /plan\.mode === 'cmd' && plan\.auto/, 'Only auto-detected cmd.exe plans are retried');
+}
+
+function testRestoredTabsAndQuickConnect() {
+    const terminal = read('src/tools/terminal.ts');
+    const exec = terminal.slice(terminal.indexOf("name: 'exec_command'"), terminal.indexOf('private resolveExecPlan('));
+    assert.match(exec, /ensureTerminalReady\(session, !backgroundMode && autoFocus\)/, 'exec_command must start or report restored tabs');
+    const sendInput = terminal.slice(terminal.indexOf("name: 'send_input'"), terminal.indexOf("name: 'submit_keyboard_interactive_response'"));
+    assert.match(sendInput, /ensureTerminalReady\(session, false\)/, 'send_input must not type into an unstarted tab');
+    const buffer = terminal.slice(terminal.indexOf("name: 'get_terminal_buffer'"), terminal.indexOf('private createAbortCommandTool'));
+    assert.match(buffer, /terminalNotReady: true/, 'get_terminal_buffer must report unstarted tabs instead of empty output');
+    assert.equal(/ensureTerminalReady/.test(buffer), false, 'Reading a buffer must never start a session');
+    assert.match(read('src/services/mcpConfigProvider.ts'), /wakeRestoredTabs: false/, 'Background start of restored tabs must be opt-in');
+    const tabs = read('src/tools/tabManagement.ts');
+    assert.match(tabs, /supportsQuickConnect === undefined && typeof provider\.quickConnect === 'function'/,
+        'quick_connect must find providers on Tabby versions without supportsQuickConnect');
+}
+
 function testTranslations() {
     const en = JSON.parse(read('src/i18n/en-US.json'));
     const zh = JSON.parse(read('src/i18n/zh-CN.json'));
@@ -159,6 +207,9 @@ const tests = [
     ['legacy SSE parsed body', testLegacySseParsedBody],
     ['transport and lifecycle guards', testTransportAndLifecycleGuards],
     ['approval and cancellation guards', testApprovalAndCancellationGuards],
+    ['authentication and dialog dismissal', testAuthenticationAndDialogDismissal],
+    ['shell-aware execution', testShellAwareExecution],
+    ['restored tabs and quick connect', testRestoredTabsAndQuickConnect],
     ['translation parity', testTranslations],
     ['pinned MCP SDK', testPinnedSdkAndLockfile],
     ['stdio bridge syntax', testBridgeSyntax]

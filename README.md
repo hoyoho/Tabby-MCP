@@ -14,7 +14,7 @@
 
 **A Comprehensive MCP Server Plugin for Tabby Terminal**
 
-*Connect AI assistants to your terminal with full control — 37 MCP tools including SFTP support*
+*Connect AI assistants to your terminal with full control — 49 MCP tools including SFTP support*
 
 [English](README.md) | [中文](README_CN.md)
 
@@ -85,7 +85,9 @@
 </div>
 
 
-> **Safety model (v1.7.2):** Pair Programming Mode gates `exec_command`, `send_input`, keyboard-interactive authentication responses, and sensitive SFTP operations with a non-blocking approval dialog that automatically rejects after two minutes. Authentication response values are never shown in confirmation details. The dialog restores terminal focus to avoid Electron/xterm keyboard and IME issues. Read-only transfer-status tools and emergency `abort_command` remain available without approval. The server binds to `127.0.0.1` unless you change Listen address. Host and Origin checks still reject DNS names. The direct tool API is disabled by default.
+> **Safety model (v1.8.0):** Pair Programming Mode gates `exec_command`, `send_input`, keyboard-interactive authentication responses, and sensitive SFTP operations with a non-blocking approval dialog that automatically rejects after two minutes. Authentication response values are never shown in confirmation details. The dialog restores terminal focus to avoid Electron/xterm keyboard and IME issues. Read-only transfer-status tools and emergency `abort_command` remain available without approval. The server binds to `127.0.0.1` unless you change Listen address. Host and Origin checks still reject DNS names. The direct tool API is disabled by default.
+
+API key authentication is optional on `127.0.0.1` and is mandatory for `0.0.0.0` or another non-loopback bind address. Keys are generated once, displayed once, and stored as SHA-256 hashes. Configure clients with `Authorization: Bearer <key>`.
 
 ---
 
@@ -242,7 +244,7 @@ For clients that don't support SSE, use the STDIO bridge:
 | Tool | Description |
 |------|-------------|
 | `get_session_list` | List all terminal sessions with **stable UUIDs** and metadata |
-| `exec_command` | Execute command with flexible session targeting |
+| `exec_command` | Execute a command and return output + exit code. Works with bash/zsh/fish, PowerShell, cmd.exe and other CLIs ([Shells & devices](#-shells--devices)) |
 | `send_input` | Send interactive input (Ctrl+C, etc) |
 | `submit_keyboard_interactive_response` | Submit MFA, password, or other SSH keyboard-interactive responses |
 | `reconnect_session` | Reconnect a closed or disconnected terminal session |
@@ -272,6 +274,25 @@ For clients that don't support SSE, use the STDIO bridge:
 | `move_tab_left` / `move_tab_right` | Reorder tabs |
 | `reopen_last_tab` | Reopen closed tab |
 | `split_tab` | Split current tab (horizontal/vertical) |
+
+### Workspace & Pane Management (12) 🆕
+
+Fork-only tools for Tabby's workspace/pane model. All of them accept the same stable locators as the rest of the tab tools.
+
+| Tool | Description |
+|------|-------------|
+| `create_workspace` | Create a new empty workspace (top-level tab) |
+| `duplicate_workspace` | Duplicate a whole workspace with all panes |
+| `rename_workspace` | Rename a workspace/tab (empty clears the custom title) |
+| `move_tab_to_index` | Move a workspace to an absolute position in the tab bar |
+| `toggle_pin` | Pin or unpin a workspace |
+| `set_workspace_color` | Set or clear a workspace color |
+| `toggle_focus_all` | Toggle input broadcast to every pane of a workspace |
+| `move_pane_to_workspace` | Move a session/pane into another workspace |
+| `rename_session` | Rename a pane/session tab |
+| `move_session_to_index` | Reorder a session inside its pane's tab strip |
+| `duplicate_session` | Duplicate a session in place (same pane) |
+| `close_session` | Close one session without closing its workspace |
 
 ### Profile Management (4)
 
@@ -320,14 +341,45 @@ For clients that don't support SSE, use the STDIO bridge:
 |---------|-------------|---------|
 | Port | MCP server port | 3001 |
 | Listen address | Bind address. `0.0.0.0` exposes every interface for WSL; DNS hostnames stay rejected | 127.0.0.1 |
+| API key authentication | Require `Authorization: Bearer <key>`. Always on for non-loopback binds | false |
 | Start on Boot | Auto-start server | true |
 | Pair Programming | Confirm commands, raw input, and sensitive SFTP operations | true |
+| Confirmation sound | Play the system alert when a confirmation dialog appears in desktop Tabby | false |
 | Confirm SFTP Operations | Apply the approval dialog to sensitive SFTP operations (`send_input` always follows command confirmation) | true |
 | Session Tracking | Use stable UUIDs | true |
 | Background Execution | Run without focus | false |
+| Start restored tabs in the background | Let `exec_command` / `send_input` start a tab restored at launch without switching to it | false |
 | SFTP Enabled | Enable SFTP tools | true |
 | Environment Detection | Expose `get_session_environment` | false |
+| Command execution | Per tab/profile rules for `exec_command`: mode, wrapper template, prompt regex, Enter key, idle time | none (auto) |
 | Direct Tool API | Enable compatibility endpoint `/api/tool/:name` (manual config only) | false |
+
+Click **Approve** or **Reject** to resolve an approval prompt. Clicking the backdrop or pressing Escape keeps it open until you choose or the two-minute timeout expires.
+
+---
+
+## 🐚 Shells & devices
+
+`exec_command` picks an execution mode per session. The result reports it as `mode` and `modeReason`.
+
+| Mode | Used for | Exit code |
+|------|----------|-----------|
+| `bash` / `zsh` / `sh` / `fish` | POSIX shells (unchanged behavior) | ✅ |
+| `powershell` | `PS C:\…>` prompts, local `powershell.exe` / `pwsh` profiles, Windows over SSH | ✅ |
+| `cmd` | `C:\…>` prompts, local `cmd.exe` profiles, Windows OpenSSH default shell | ✅ (`ERRORLEVEL`) |
+| `osc133` | Any shell that emits OSC 133/633 command-finished marks (shell integration) | ✅ when the shell reports it |
+| `raw` | Routers, switches, REPLs and other CLIs: the command is sent as typed and the call returns when the prompt comes back | `null` |
+| `template` | A wrapper you define in a rule, e.g. RouterOS `:put "{start}"; {command}; :put "{end} 0"` | from the template |
+
+- **Auto** keeps the POSIX drivers unless the prompt or profile clearly shows PowerShell, cmd.exe or RouterOS. Non-POSIX shells that emit OSC 133 use those marks.
+- If a shell prints none of the wrapper's start marker and its prompt comes back, the call returns `wrapperRejected: true` instead of waiting for the timeout, and later commands at that prompt use raw mode.
+- Raw mode stops at pagers such as `--More--` and reports `pagerDetected: true`. Pass `promptPattern` for unusual prompts and `idleMs` for output that pauses.
+- Override per call with `shell`, `promptPattern`, `idleMs` and `lineEnding`, or per tab/profile in **Settings → MCP → Command execution**.
+- With Stream Capture on, only the POSIX drivers read the stream; the other modes read the screen.
+
+- If auto detection picks cmd.exe but PowerShell refuses the line while parsing it, nothing has run, so the command is sent again as PowerShell (`retried: true`) and the prompt is remembered. Results from auto detection include the `promptLine` they were based on.
+
+> ⚠️ Prerelease. Tested by a user ([Issue #18](https://github.com/GentlemanHu/Tabby-MCP/issues/18)) with CMD and PowerShell 5.1 over Tabby SSH profiles and RouterOS 7.25.1 in raw mode. OSC 133 and templates have not been tested on real systems yet.
 
 ---
 
@@ -342,6 +394,8 @@ Enable this mode to allow MCP commands to run **without switching focus** to the
 > - If you type in the target terminal while AI is running, input will conflict
 > - For split panes, commands go to the `sessionId` target, not the focused pane
 > - Dangerous commands could run without you noticing
+
+> **Restored tabs:** Tabby starts a tab restored at launch (including its SSH connection) only when it is first shown. Until then `get_session_list` reports `terminalReady: false`, `get_terminal_buffer` returns `terminalNotReady`, and `exec_command` / `send_input` return `terminalNotReady` unless they switch to the tab anyway (Background Execution off with auto-focus on) or **Start restored tabs in the background** is enabled. That option starts the tab where it is, without showing it, and returns keyboard focus to where it was; if that does not work it shows the tab briefly and switches back.
 
 > ✅ **Recommended:** Keep Pair Programming Mode, confirmation dialogs, and file-operation confirmation enabled. The server binds to `127.0.0.1` unless Listen address is changed; the direct `/api/tool/:name` compatibility API is disabled by default.
 
@@ -378,7 +432,7 @@ This project builds upon the work of [tabby-mcp-server](https://github.com/thuan
 
 | Feature | Original | This Project |
 |---------|----------|--------------|
-| MCP Tools | 4 | **37** |
+| MCP Tools | 4 | **49** |
 | Tab Management | ❌ | ✅ |
 | Profile/SSH | ❌ | ✅ |
 | SFTP Support | ❌ | ✅ |
@@ -391,9 +445,38 @@ This project builds upon the work of [tabby-mcp-server](https://github.com/thuan
 
 ## 📝 Changelog
 
-### v1.7.3-rc.1 (2026-10-31) — prerelease
+### v1.9.0-rc.2 (2026-12-01) — prerelease
 
 > ⚠️ **Prerelease, published to GitHub only (not on npm).**
+
+- PowerShell prompts are recognized when other text precedes `PS ` on the row (seen with SSH started from a local shell). A cmd.exe wrapper that PowerShell rejects while parsing is re-sent as PowerShell, and the prompt is remembered ([Issue #18](https://github.com/GentlemanHu/Tabby-MCP/issues/18)).
+- Restored tabs that have not been shown yet are reported (`terminalReady`, `terminalNotReady`) instead of returning empty output or timing out. New option **Start restored tabs in the background** ([Issue #18](https://github.com/GentlemanHu/Tabby-MCP/issues/18)).
+- `quick_connect` finds serial and other quick-connect providers on current Tabby versions, which no longer set `supportsQuickConnect`.
+
+### v1.9.0-rc.1 (2026-11-25) — prerelease
+
+> ⚠️ **Prerelease, published to GitHub only (not on npm).** PowerShell, cmd.exe, OSC 133 and RouterOS paths are covered by unit tests but not yet verified on real systems.
+
+- `exec_command` supports Windows shells and non-shell CLIs ([Issue #18](https://github.com/GentlemanHu/Tabby-MCP/issues/18)): PowerShell and cmd.exe wrappers with exit codes, OSC 133 shell integration, raw prompt-return mode for RouterOS and other devices, and user templates. New optional parameters: `shell`, `promptPattern`, `idleMs`, `lineEnding`.
+- Settings → MCP → Command execution: rules per tab/profile.
+- A shell that ignores the wrapper now returns `wrapperRejected` instead of timing out, and later commands at that prompt use raw mode.
+- Negative exit codes (Windows NTSTATUS values) are parsed.
+- `get_session_environment` recognizes PowerShell, cmd.exe and RouterOS prompts, and active mode no longer types POSIX probes into them.
+- The settings update check offers the stable release to prerelease installs.
+
+### v1.8.0 (2026-11-20)
+
+Published to [GitHub](https://github.com/GentlemanHu/Tabby-MCP/releases/tag/v1.8.0) and npm (`tabby-mcp-server@1.8.0`).
+
+> ⚠️ Servers listening on `0.0.0.0` or another non-loopback address now require an API key. Create one in Settings → MCP and add `Authorization: Bearer <key>` to your client config.
+
+- API key authentication for MCP HTTP transports ([PR #16](https://github.com/GentlemanHu/Tabby-MCP/pull/16), [Issue #15](https://github.com/GentlemanHu/Tabby-MCP/issues/15), thanks [@wanxi50](https://github.com/wanxi50)). Keys are shown once and stored as SHA-256 hashes; revoked keys stop working immediately.
+- Confirmation prompts stay open on backdrop clicks and Escape; an optional system alert sound plays when a prompt appears ([PR #17](https://github.com/GentlemanHu/Tabby-MCP/pull/17), thanks [@bytepoem](https://github.com/bytepoem)).
+- Instance handover reaches a specific bind address instead of only `127.0.0.1`.
+
+### v1.7.3 (2026-11-05)
+
+Published to [GitHub](https://github.com/GentlemanHu/Tabby-MCP/releases/tag/v1.7.3) and npm (`tabby-mcp-server@1.7.3`).
 
 - **SFTP idle auto-recovery** ([Issue #14](https://github.com/GentlemanHu/Tabby-MCP/issues/14)): Invalidate both MCP cache and Tabby's underlying single-instance `sshSession.sftp` wrapper on channel errors or health-check timeouts. SFTP operations on long-idle bastion connections now auto-recover with a fresh channel retry instead of dying with `SSH_FX_FAILURE`.
 - **SSH disconnected session handling ("Press any key to reconnect")**: When an SSH session closes, `send_input` triggers Tabby's native `reconnect()` to fulfill the reconnect prompt. `exec_command` attempts automatic reconnection before executing.

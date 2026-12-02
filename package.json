@@ -1,7 +1,7 @@
 {
   "name": "tabby-mcp-server",
-  "version": "1.7.3-rc.1",
-  "description": "MCP (Model Context Protocol) server plugin for Tabby terminal - Complete terminal control with 37 MCP tools including SFTP file transfer",
+  "version": "1.9.0-rc.2",
+  "description": "MCP (Model Context Protocol) server plugin for Tabby terminal - Complete terminal control with 49 MCP tools including SFTP file transfer",
   "homepage": "https://github.com/GentlemanHu/Tabby-MCP",
   "repository": {
     "type": "git",
@@ -27,7 +27,7 @@
   "scripts": {
     "build": "webpack --progress --color",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/smoke-test.js",
+    "test": "node scripts/smoke-test.js && node scripts/exec-driver-test.js",
     "check": "npm run typecheck && npm test && npm run build",
     "watch": "webpack --progress --color --watch",
     "install-plugin": "bash scripts/install.sh",
@@ -40,7 +40,9 @@
   ],
   "author": "GentlemanHu <justfeelingme@gmail.com>",
   "contributors": [
-    "AI Assistant (Claude/Gemini)"
+    "AI Assistant (Claude/Gemini)",
+    "Codex",
+    "bytepoem"
   ],
   "license": "MIT",
   "peerDependencies": {

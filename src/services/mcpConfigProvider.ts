@@ -17,6 +17,7 @@ export class McpConfigProvider extends ConfigProvider {
             pairProgrammingMode: {
                 enabled: true,
                 showConfirmationDialog: true,
+                confirmationSound: false,
                 confirmFileOperations: true, // Require approval for sensitive SFTP operations
                 autoFocusTerminal: true
             },
@@ -36,7 +37,8 @@ export class McpConfigProvider extends ConfigProvider {
             },
             // Background execution mode - allows MCP to run commands without focusing the terminal
             backgroundExecution: {
-                enabled: false              // Default: false (focus terminal for visibility/safety)
+                enabled: false,             // Default: false (focus terminal for visibility/safety)
+                wakeRestoredTabs: false     // Start never-shown restored tabs without switching to them
             },
             // Compatibility/debug endpoint: POST /api/tool/:name (disabled by default)
             directToolApi: {
@@ -55,7 +57,13 @@ export class McpConfigProvider extends ConfigProvider {
                 enabled: false,              // Default off: detection is optional and should not confuse clients unless explicitly enabled
                 useEnhancedHeuristics: true, // Normalize ANSI/control sequences and scan recent prompt lines
                 mode: 'heuristic'            // heuristic = passive buffer analysis, active = add low-risk probing for shell sessions
-            }
+            },
+            authentication: {
+                enabled: false,
+                apiKeys: []
+            },
+            // Per tab/profile execution rules for exec_command (Issue #18); empty = auto detection only
+            execRules: []
         }
     };
 }
