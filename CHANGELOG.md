@@ -2,6 +2,31 @@
 
 All notable changes to Tabby-MCP will be documented in this file.
 
+## [1.9.0] - 2026-12-09
+
+Stable release of the 1.9.0-rc.1 / rc.2 line ([Issue #18](https://github.com/GentlemanHu/Tabby-MCP/issues/18)). Published to GitHub and npm.
+
+Checked in a running Tabby 1.0.238 on macOS: timeout leave/abort, MCP client cancellation, restored tabs (`terminalReady`, `terminalNotReady`), Start restored tabs in the background, and `quick_connect` for telnet and serial. Windows shells and RouterOS were tested by the Issue #18 reporter on rc.1.
+
+### ✨ Added
+- **Interrupt on timeout and client cancellation** ([PR #19](https://github.com/GentlemanHu/Tabby-MCP/pull/19), thanks [@MyLovePoppet](https://github.com/MyLovePoppet)): every `exec_command` timeout reports `timedOut`. With `onTimeout: "abort"` or the new **Abort on exec timeout** setting (Settings → MCP → Command execution), Ctrl+C is sent in shell-like modes (bash/zsh/sh/fish, PowerShell, cmd, templates, OSC 133) and the result reports `abortedOnTimeout`; raw mode is never interrupted. MCP client cancellation (`notifications/cancelled`) stops the wait at once and follows the same choice. `abort_command` reports failure when Ctrl+C cannot be sent.
+
+### 🎨 Changed
+- **Abort on exec timeout is off by default.** PR #19 proposed on by default; a command that outlives a short timeout (package install, build) keeps running unless the call or the setting asks for Ctrl+C.
+
+## Fork merge - upstream v1.9.0 - 2026-12-09
+
+Merged `GentlemanHu/Tabby-MCP` v1.9.0 into this fork on top of v1.9.0-rc.2, keeping the workspace-aware tools and the local-Tabby build setup.
+
+### Added (upstream)
+- `exec_command` reports `timedOut` on every timeout path, and `aborted` when the wait was stopped by `abort_command` or MCP client cancellation.
+- Optional `onTimeout: "abort" | "leave"` parameter and the **Abort on exec timeout** setting (off by default): sends Ctrl+C in shell-like modes so the terminal is freed; raw mode is never interrupted.
+- MCP client cancellation (`notifications/cancelled`) stops waiting immediately; `abort_command` now fails when Ctrl+C cannot be sent.
+
+### Changed (fork)
+- No fork-specific changes were required; the upstream `terminal.ts` changes merged cleanly with the workspace/pane tools.
+- Tool count stays 49: upstream's 37 plus the 12 fork workspace/pane management tools.
+
 ## Fork merge - upstream v1.9.0-rc.2 - 2026-12-02
 
 Merged `GentlemanHu/Tabby-MCP` v1.8.0 through v1.9.0-rc.2 into this fork, keeping the workspace-aware tools and the local-Tabby build setup.
