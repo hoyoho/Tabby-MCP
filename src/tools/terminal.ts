@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
-import { AppService, BaseTabComponent, ConfigService, SplitTabComponent as SplitTabComponentClass } from 'tabby-core';
+import { AppService, BaseTabComponent, ConfigService } from 'tabby-core';
 import { BaseTerminalTabComponent, XTermFrontend } from 'tabby-terminal';
+import { WorkspaceComponent, isWorkspaceTab } from './workspaceHelpers';
 import { SerializeAddon } from '@xterm/addon-serialize';
 import stripAnsi from 'strip-ansi';
 import { BehaviorSubject, Subscription, ReplaySubject } from 'rxjs';
@@ -40,12 +41,6 @@ interface PromptContext {
     idleMs: number;
     promptRegex?: RegExp;
 }
-
-// Newer Tabby forks export SplitTabComponent as a value alias of the
-// workspace component rather than a class. Keep both a runtime value (for
-// `instanceof`) and a usable instance type (for casts/annotations).
-const SplitTabComponent = SplitTabComponentClass;
-type SplitTabComponent = InstanceType<typeof SplitTabComponentClass>;
 
 /**
  * Terminal session with stable ID for tracking
@@ -610,8 +605,8 @@ get_terminal_buffer or stop it with abort_command. The same choice applies when 
                     if (!backgroundMode && autoFocus) {
                         this.app.selectTab(session.tabParent);
                         // For split panes, also focus the specific pane
-                        if (session.isSplit && session.tabParent instanceof SplitTabComponent) {
-                            (session.tabParent as SplitTabComponent).focus(session.tab);
+                        if (session.isSplit && isWorkspaceTab(session.tabParent)) {
+                            session.tabParent.focus(session.tab);
                         }
                     }
 
@@ -1038,8 +1033,8 @@ get_terminal_buffer or stop it with abort_command. The same choice applies when 
 
         const previousTab = this.app.activeTab;
         this.app.selectTab(session.tabParent);
-        if (session.isSplit && session.tabParent instanceof SplitTabComponent) {
-            (session.tabParent as SplitTabComponent).focus(session.tab);
+        if (session.isSplit && isWorkspaceTab(session.tabParent)) {
+            session.tabParent.focus(session.tab);
         }
         const ready = await this.waitUntil(() => this.isTerminalReady(session), 5000);
         if (previousTab && previousTab !== session.tabParent) {
@@ -1886,9 +1881,8 @@ After focusing, commands sent to that split tab will go to the focused pane.`,
                 }
 
                 // Check if the session is in a split tab
-                if (session.isSplit && session.tabParent instanceof SplitTabComponent) {
-                    const splitTab = session.tabParent as SplitTabComponent;
-                    splitTab.focus(session.tab);
+                if (session.isSplit && isWorkspaceTab(session.tabParent)) {
+                    session.tabParent.focus(session.tab);
 
                     this.logger.info(`Focused pane ${session.paneIndex} in split tab`);
                     return {
@@ -1939,9 +1933,9 @@ After focusing, commands sent to that split tab will go to the focused pane.`,
                     tab: tab as BaseTerminalTabComponent<any>,
                     isSplit: false
                 });
-            } else if (tab instanceof SplitTabComponent) {
+            } else if (isWorkspaceTab(tab)) {
                 // Split tab containing multiple panes
-                const splitTab = tab as SplitTabComponent;
+                const splitTab: WorkspaceComponent = tab;
                 const childTabs = splitTab.getAllTabs().filter(
                     (childTab: BaseTabComponent) => childTab instanceof BaseTerminalTabComponent &&
                         (childTab as BaseTerminalTabComponent<any>).frontend !== undefined

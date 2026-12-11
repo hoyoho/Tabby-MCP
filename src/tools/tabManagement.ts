@@ -1,17 +1,12 @@
 import { Injectable, Inject, forwardRef } from '@angular/core';
-import { AppService, BaseTabComponent, ConfigService, SplitTabComponent as SplitTabComponentClass, ProfilesService, QuickConnectProfileProvider } from 'tabby-core';
+import { AppService, BaseTabComponent, ConfigService, ProfilesService, QuickConnectProfileProvider } from 'tabby-core';
 import { BaseTerminalTabComponent } from 'tabby-terminal';
 import { z } from 'zod';
 import { BaseToolCategory } from './base-tool-category';
 import { McpLoggerService } from '../services/mcpLogger.service';
 import { McpTool } from '../types/types';
 import { TerminalToolCategory } from './terminal';
-
-// Newer Tabby forks export SplitTabComponent as a value alias of the
-// workspace component rather than a class. Keep both a runtime value (for
-// `instanceof`) and a usable instance type (for casts/annotations).
-const SplitTabComponent = SplitTabComponentClass;
-type SplitTabComponent = InstanceType<typeof SplitTabComponentClass>;
+import { WorkspaceComponent, isWorkspaceTab } from './workspaceHelpers';
 
 /**
  * Tab Management Tools Category - Comprehensive tab and profile management
@@ -178,12 +173,10 @@ export class TabManagementToolCategory extends BaseToolCategory {
      * AppService.getParentTab(), which this fork removed, so walk the top-level
      * tabs instead (workspaces are SplitTabComponent instances holding panes).
      */
-    private findParentWorkspace(tab: BaseTabComponent): SplitTabComponent | null {
+    private findParentWorkspace(tab: BaseTabComponent): WorkspaceComponent | null {
         for (const topLevelTab of this.app.tabs) {
-            if (topLevelTab instanceof SplitTabComponent) {
-                if ((topLevelTab as SplitTabComponent).getAllTabs().includes(tab as any)) {
-                    return topLevelTab as SplitTabComponent;
-                }
+            if (isWorkspaceTab(topLevelTab) && topLevelTab.getAllTabs().includes(tab as any)) {
+                return topLevelTab;
             }
         }
         return null;
@@ -1183,7 +1176,7 @@ Examples:
                 const tab = (params.tabId || params.tabIndex !== undefined || params.title)
                     ? this.findTabByLocator({ tabId: params.tabId, tabIndex: params.tabIndex, title: params.title })
                     : this.app.activeTab;
-                if (!tab || !(tab instanceof SplitTabComponent)) {
+                if (!tab || !isWorkspaceTab(tab)) {
                     return this.errResp('Target is not a workspace');
                 }
                 const dup = await this.app.duplicateTab(tab);
@@ -1334,7 +1327,7 @@ Examples:
                 const tab = (params.tabId || params.tabIndex !== undefined || params.title)
                     ? this.findTabByLocator({ tabId: params.tabId, tabIndex: params.tabIndex, title: params.title })
                     : this.app.activeTab;
-                if (!tab || !(tab instanceof SplitTabComponent) || typeof (tab as any).toggleFocusAll !== 'function') {
+                if (!tab || !isWorkspaceTab(tab) || typeof (tab as any).toggleFocusAll !== 'function') {
                     return this.errResp('Target is not a workspace');
                 }
                 (tab as any).toggleFocusAll();
@@ -1549,10 +1542,10 @@ The active tab must be inside a SplitTabComponent, or be a terminal that can be 
                 }
 
                 try {
-                    // Check if we're inside a SplitTabComponent
-                    if (activeTab instanceof SplitTabComponent) {
-                        // Active tab IS a SplitTabComponent - split the focused pane
-                        const splitTab = activeTab as SplitTabComponent;
+                    // Check if we're inside a workspace
+                    if (isWorkspaceTab(activeTab)) {
+                        // Active tab IS a WorkspaceComponent - split the focused pane
+                        const splitTab: WorkspaceComponent = activeTab;
                         // A freshly duplicated/restored workspace may not have a
                         // focused pane yet; fall back to its first session so
                         // splitting still creates a real pane.
@@ -1582,10 +1575,10 @@ The active tab must be inside a SplitTabComponent, or be a terminal that can be 
                         }
                     }
 
-                    // Check if the parent is a SplitTabComponent
+                    // Check if the parent is a workspace
                     const parent = this.findParentWorkspace(activeTab);
-                    if (parent && parent instanceof SplitTabComponent) {
-                        const splitTab = parent as SplitTabComponent;
+                    if (parent && isWorkspaceTab(parent)) {
+                        const splitTab: WorkspaceComponent = parent;
                         const newTab = await (splitTab as any).splitTab(activeTab, splitDir);
                         if (newTab) {
                             this.logger.info(`Split tab ${splitDir} (parent is SplitTabComponent)`);

@@ -240,16 +240,11 @@ export class DialogService implements OnDestroy {
         this.attentionActive = true;
 
         const host = this.hostWindow as HostWindowService & {
-            flashFrame?: () => void;
-            getWindow?: () => { flashFrame?: (flag: boolean) => void };
+            flashFrame?: (flag?: boolean) => void;
         };
 
         try {
-            if (typeof host.flashFrame === 'function') {
-                host.flashFrame();
-            } else {
-                host.getWindow?.()?.flashFrame?.(true);
-            }
+            host.flashFrame?.(true);
         } catch (error) {
             this.logger.debug('Could not flash the window frame:', error);
         }
@@ -298,9 +293,9 @@ export class DialogService implements OnDestroy {
         if (this.attentionActive) {
             try {
                 const host = this.hostWindow as HostWindowService & {
-                    getWindow?: () => { flashFrame?: (flag: boolean) => void };
+                    flashFrame?: (flag?: boolean) => void;
                 };
-                host.getWindow?.()?.flashFrame?.(false);
+                host.flashFrame?.(false);
             } catch {
                 // Frame flash is best-effort
             }
@@ -311,10 +306,7 @@ export class DialogService implements OnDestroy {
 
     private isHostWindowFocused(): boolean {
         try {
-            const host = this.hostWindow as HostWindowService & {
-                getWindow?: () => { isFocused?: () => boolean };
-            };
-            const focused = host.getWindow?.()?.isFocused?.();
+            const focused = this.hostWindow.isFocused?.();
             if (typeof focused === 'boolean') {
                 return focused;
             }
@@ -325,19 +317,20 @@ export class DialogService implements OnDestroy {
     }
 
     private getElectronDock(): { bounce: (type?: string) => number; cancelBounce?: (id: number) => void } | null {
+        if (process.platform !== 'darwin') {
+            return null;
+        }
         try {
-            let electron: any;
-            try {
-                electron = require('@electron/remote');
-            } catch {
-                electron = require('electron');
-            }
-            const dock = electron?.app?.dock;
-            if (dock && typeof dock.bounce === 'function') {
-                return dock;
+            const electron = require('electron');
+            const ipcRenderer = electron?.ipcRenderer;
+            if (ipcRenderer && typeof ipcRenderer.sendSync === 'function') {
+                return {
+                    bounce: (type = 'informational') => ipcRenderer.sendSync('app:dock-bounce', type),
+                    cancelBounce: (id: number) => ipcRenderer.send('app:dock-cancel-bounce', id),
+                };
             }
         } catch {
-            // Renderer may not have Electron (Tabby web) or @electron/remote
+            // Renderer may not have Electron ipcRenderer
         }
         return null;
     }

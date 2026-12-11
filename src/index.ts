@@ -8,7 +8,7 @@ import TabbyCoreModule, {
 } from 'tabby-core';
 import { SettingsTabProvider } from 'tabby-settings';
 import { NgbModule } from '@ng-bootstrap/ng-bootstrap';
-import { Subscription } from 'rxjs';
+import { Subscription, firstValueFrom } from 'rxjs';
 
 // Services
 import { McpService } from './services/mcpService';
@@ -61,6 +61,7 @@ import './styles.scss';
 })
 export default class McpModule implements OnDestroy {
     private initialized = false;
+    private destroyed = false;
     private appReadySubscription?: Subscription;
     private shutdownInProgress = false;
 
@@ -87,8 +88,12 @@ export default class McpModule implements OnDestroy {
 
         // Initialize server after app is ready
         this.appReadySubscription = this.app.ready$.subscribe(() => {
-            this.config.ready$.toPromise().then(() => {
-                this.initializeOnBoot();
+            void firstValueFrom(this.config.ready$).then(() => {
+                if (!this.destroyed) {
+                    void this.initializeOnBoot();
+                }
+            }).catch(error => {
+                this.logger.error('Failed waiting for config readiness:', error);
             });
         });
 
@@ -102,7 +107,7 @@ export default class McpModule implements OnDestroy {
      * Initialize MCP server on application boot
      */
     private async initializeOnBoot(): Promise<void> {
-        if (this.initialized) return;
+        if (this.initialized || this.destroyed) return;
         this.initialized = true;
 
         try {
@@ -115,9 +120,13 @@ export default class McpModule implements OnDestroy {
 
             const startOnBoot = mcpConfig.startOnBoot !== false;
 
-            if (startOnBoot) {
+            if (startOnBoot && !this.destroyed) {
                 this.logger.info('Starting MCP server on boot...');
                 await this.mcpService.startServer(mcpConfig.port);
+                if (this.destroyed) {
+                    this.mcpService.stopServerSync('module destroyed during boot');
+                    return;
+                }
                 this.logger.info(`MCP server started on port ${mcpConfig.port}`);
             } else {
                 this.logger.info('MCP server auto-start disabled');
@@ -128,6 +137,7 @@ export default class McpModule implements OnDestroy {
     }
 
     ngOnDestroy(): void {
+        this.destroyed = true;
         this.appReadySubscription?.unsubscribe();
 
         if (typeof window !== 'undefined') {

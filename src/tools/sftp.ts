@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
-import { AppService, SplitTabComponent as SplitTabComponentClass, ConfigService } from 'tabby-core';
+import { AppService, ConfigService } from 'tabby-core';
+import { WorkspaceComponent, isWorkspaceTab } from './workspaceHelpers';
 import { z } from 'zod';
 import { BehaviorSubject } from 'rxjs';
 import { BaseToolCategory } from './base-tool-category';
@@ -10,12 +11,6 @@ import { TerminalToolCategory } from './terminal';
 import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
-
-// Newer Tabby forks export SplitTabComponent as a value alias of the
-// workspace component rather than a class. Keep both a runtime value (for
-// `instanceof`) and a usable instance type (for casts/annotations).
-const SplitTabComponent = SplitTabComponentClass;
-type SplitTabComponent = InstanceType<typeof SplitTabComponentClass>;
 
 // Try to import tabby-ssh (optional dependency)
 let SSHTabComponent: any;
@@ -296,8 +291,8 @@ export class SFTPToolCategory extends BaseToolCategory {
         for (const tab of this.app.tabs) {
             if (tab instanceof SSHTabComponent) {
                 sshTabs.push(tab);
-            } else if (tab instanceof SplitTabComponent) {
-                const splitTab = tab as SplitTabComponent;
+            } else if (isWorkspaceTab(tab)) {
+                const splitTab: WorkspaceComponent = tab;
                 for (const childTab of splitTab.getAllTabs()) {
                     if (childTab instanceof SSHTabComponent) {
                         sshTabs.push(childTab);
@@ -351,8 +346,8 @@ export class SFTPToolCategory extends BaseToolCategory {
                     const sessionId = this.getOrCreateSessionId(tab);
                     this.logger.info(`[findSSHSession] Found by tabIndex: ${locator.tabIndex}, sessionId=${sessionId}`);
                     return { tab, sessionId };
-                } else if (tab instanceof SplitTabComponent) {
-                    const splitTab = tab as SplitTabComponent;
+                } else if (isWorkspaceTab(tab)) {
+                    const splitTab: WorkspaceComponent = tab;
                     const focusedTab = splitTab.getFocusedTab();
                     if (focusedTab && focusedTab instanceof SSHTabComponent) {
                         const sessionId = this.getOrCreateSessionId(focusedTab);

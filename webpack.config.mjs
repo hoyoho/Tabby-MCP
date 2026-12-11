@@ -48,7 +48,6 @@ export default {
         /^@angular\/.*/,
         /^tabby-.*/,
         'electron',
-        '@electron/remote',
     ],
     optimization: {
         minimize: false,
